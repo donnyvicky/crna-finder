@@ -352,6 +352,15 @@
     return data.filter(function (p) { return included(p, profile) && passesConstraints(p, constraints); });
   }
   function cloneProfile(profile) { return JSON.parse(JSON.stringify(profile)); }
+  /* Planner assumption: treat ICU months as at least `months`, without changing the saved profile. */
+  function withAssumedIcu(profile, months) {
+    var p = cloneProfile(profile);
+    if (months == null || months === false || months === "") return p;
+    var n = Number(months);
+    if (!(n >= 0)) return p;
+    p.icuMonths = Math.max(Number(p.icuMonths) || 0, n);
+    return p;
+  }
   function applyItem(profile, item) {
     if (item.kind === "cert") profile.certs[item.cert] = true;
     else if (item.kind === "gre") profile.gre = true;
@@ -608,7 +617,7 @@
     emptyProfile: emptyProfile, missing: missing, included: included, evaluate: evaluate, leverage: leverage, filterRows: filterRows, groupLabel: groupLabel,
     courseOk: courseOk, courseYearFit: courseYearFit, extractRecency: extractRecency, blankRecency: blankRecency,
     applyRecencyHits: applyRecencyHits, finishRecency: finishRecency,
-    passesConstraints: passesConstraints, itemsFor: itemsFor, applyItems: applyItems, qualifyingIds: qualifyingIds,
+    passesConstraints: passesConstraints, itemsFor: itemsFor, applyItems: applyItems, qualifyingIds: qualifyingIds, withAssumedIcu: withAssumedIcu,
     defaultEffort: defaultEffort, effortOf: effortOf, bestCombos: bestCombos, rankItems: rankItems, whatIf: whatIf,
     timeline: timeline, monthLabel: monthLabel, pinnedChecklist: pinnedChecklist, compatible: compatible
   };

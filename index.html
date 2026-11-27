@@ -12,112 +12,130 @@
   <div class="wrap nav-inner">
     <a class="wordmark" href="./">CRNA Finder</a>
     <nav class="tabs" role="tablist" aria-label="Views">
-      <button role="tab" data-tab="overview" class="active" aria-selected="true">Overview</button>
-      <button role="tab" data-tab="plan" aria-selected="false">Plan</button>
-      <button role="tab" data-tab="all" aria-selected="false">All programs</button>
+      <button role="tab" data-tab="overview" class="active" aria-selected="true">Start</button>
+      <button role="tab" data-tab="all" aria-selected="false">Advanced</button>
     </nav>
     <p class="meta" id="meta"></p>
   </div>
 </header>
 
-<main class="wrap layout">
-  <aside class="panel" id="profile">
-    <div class="panel-head">
-      <h2>Your profile</h2>
-      <button class="link" id="toggleProfile" aria-expanded="true">Hide</button>
+<main class="wrap">
+  <section id="tab-overview" class="tab results">
+    <div class="hero">
+      <p class="kicker">You qualify for</p>
+      <p class="hero-num" id="qCount">0</p>
+      <p class="kicker">schools</p>
+      <div class="meter" aria-hidden="true"><span id="haveBar"></span></div>
     </div>
-    <div id="profileBody">
-      <label class="field">
-        <span class="field-label">ICU <strong id="icuVal"></strong></span>
-        <input type="range" id="icu" min="0" max="48" step="1" aria-label="ICU months">
+
+    <section class="step" id="profile">
+      <h2><span class="stepn">1</span> What do you have?</h2>
+      <p class="label">ICU months</p>
+      <div class="icu-picks" id="icuPicks">
+        <button type="button" data-icu="0">0</button>
+        <button type="button" data-icu="6">6</button>
+        <button type="button" data-icu="12">12</button>
+        <button type="button" data-icu="18">18</button>
+        <button type="button" data-icu="24">24</button>
+      </div>
+      <p class="icu-now" id="icuVal"></p>
+      <label class="gpa-big">GPA
+        <input type="number" id="gpa" step="0.01" min="0" max="4" inputmode="decimal" placeholder="0.00">
       </label>
-      <div class="row3">
-        <label class="field">GPA<input type="number" id="gpa" step="0.01" min="0" max="4" inputmode="decimal" placeholder="3.50"></label>
-        <label class="field">Science<input type="number" id="sgpa" step="0.01" min="0" max="4" inputmode="decimal" placeholder="3.40"></label>
-        <label class="field">Shadow<input type="number" id="shadow" step="1" min="0" inputmode="numeric" placeholder="0"></label>
-      </div>
-      <h3>Credentials</h3>
       <div class="checks" id="certChecks"></div>
-      <h3>Courses</h3>
-      <table class="coursegrid">
-        <thead><tr><th>Course</th><th>UG</th><th>Grad</th></tr></thead>
-        <tbody id="courseRows"></tbody>
-      </table>
-      <div id="courseFit" class="coursefit"></div>
-      <h3>Include</h3>
-      <div class="checks">
-        <label><input type="checkbox" id="incPending"> Pending</label>
-        <label><input type="checkbox" id="incMilitary"> Military</label>
-      </div>
-      <div class="btns">
-        <button id="bsnPreset" class="primary">BSN courses</button>
-        <button id="reset" class="quiet">Reset</button>
-      </div>
-    </div>
-  </aside>
+      <div class="checks courses" id="courseRows"></div>
+      <details class="more">
+        <summary>More</summary>
+        <div class="row3">
+          <label class="field">Science<input type="number" id="sgpa" step="0.01" min="0" max="4" inputmode="decimal" placeholder="3.40"></label>
+          <label class="field">Shadow<input type="number" id="shadow" step="1" min="0" inputmode="numeric" placeholder="0"></label>
+          <label class="field">Exact ICU
+            <input type="range" id="icu" min="0" max="48" step="1" aria-label="ICU months">
+          </label>
+        </div>
+        <div id="yearRows"></div>
+        <div id="courseFit" class="coursefit"></div>
+        <div class="checks">
+          <label class="chip slim"><input type="checkbox" id="incPending"> Pending</label>
+          <label class="chip slim"><input type="checkbox" id="incMilitary"> Military</label>
+        </div>
+        <div class="btns">
+          <button type="button" id="bsnPreset" class="primary">BSN courses</button>
+          <button type="button" id="reset" class="quiet">Reset</button>
+        </div>
+      </details>
+    </section>
 
-  <section class="results">
-    <div id="tab-overview" class="tab">
-      <div class="metrics" id="metrics"></div>
-      <h2>Next best steps</h2>
-      <div id="leverage" class="bars"></div>
-      <h2>Qualify <span class="count" id="qCount"></span></h2>
+    <section class="step">
+      <h2><span class="stepn">2</span> Your best next moves</h2>
+      <p class="label">I'll have</p>
+      <div class="icu-picks assume" id="assumeBar">
+        <button type="button" data-assume="12" class="on" aria-pressed="true">12 mo ICU</button>
+        <button type="button" data-assume="18" aria-pressed="false">18 mo ICU</button>
+        <button type="button" data-assume="24" aria-pressed="false">24 mo ICU</button>
+      </div>
+      <div id="combos" class="moves"></div>
+      <div id="path" class="path"></div>
+    </section>
+
+    <section class="step">
+      <h2><span class="stepn">3</span> Your schools</h2>
+      <h3>Qualify now</h3>
       <div id="qualify"></div>
-      <h2>Almost there <span class="count" id="aCount"></span></h2>
+      <h3>Almost there <span class="count" id="aCount"></span></h3>
       <div id="almost"></div>
-    </div>
+    </section>
+  </section>
 
-    <div id="tab-plan" class="tab" hidden>
-      <div class="filters" id="planBar">
-        <label class="inline">Budget<input type="number" id="planN" min="1" max="6" step="1" aria-label="Budget"></label>
-        <label class="inline">Tuition<input type="number" id="planTuition" min="0" step="5000" placeholder="Any" aria-label="Maximum tuition"></label>
-        <select id="planDegree" aria-label="Degree"></select>
-        <select id="planAddState" aria-label="Add state"><option value="">State</option></select>
-        <label class="inline"><input type="checkbox" id="planNoGre"> No GRE</label>
-      </div>
-      <div id="stateChips" class="chips"></div>
-      <h2>Best combos</h2>
-      <div id="combos" class="combos"></div>
-      <h2>Per effort</h2>
-      <div id="effortRank"></div>
-      <h2>What if</h2>
-      <div id="whatif" class="checks"></div>
-      <div id="whatifDiff"></div>
-      <h2>Timeline</h2>
-      <div id="chart" class="chart" role="img" aria-label="Schools over time"></div>
-      <div id="schedule"></div>
-      <div id="milestones"></div>
-      <h2>Pinned</h2>
-      <input id="pinSearch" type="search" placeholder="School" aria-label="Pin a school">
-      <div id="pinHits" class="chips"></div>
-      <div id="pins"></div>
+  <section id="tab-all" class="tab results" hidden>
+    <div class="filters" id="planBar">
+      <label class="inline">Budget<input type="number" id="planN" min="1" max="6" step="1" aria-label="Budget"></label>
+      <label class="inline">Tuition<input type="number" id="planTuition" min="0" step="5000" placeholder="Any" aria-label="Maximum tuition"></label>
+      <select id="planDegree" aria-label="Degree"></select>
+      <select id="planAddState" aria-label="Add state"><option value="">State</option></select>
+      <label class="inline"><input type="checkbox" id="planNoGre"> No GRE</label>
     </div>
-
-    <div id="tab-all" class="tab" hidden>
-      <div class="filters">
-        <input type="search" id="q" placeholder="Search" aria-label="Search">
-        <select id="fState" aria-label="State"></select>
-        <select id="fDegree" aria-label="Degree"></select>
-        <label class="inline">Tuition<input type="number" id="fTuition" step="5000" min="0" placeholder="Any" aria-label="Maximum tuition"></label>
-        <select id="fShow" aria-label="Show">
-          <option value="all">All</option>
-          <option value="qualify">Qualify</option>
-          <option value="almost">Almost there</option>
-          <option value="nogre">No GRE</option>
-          <option value="noccrn">No CCRN</option>
-        </select>
-        <select id="fSort" aria-label="Sort">
-          <option value="name">Name</option>
-          <option value="state">State</option>
-          <option value="deadline">Deadline</option>
-          <option value="tuition">Tuition</option>
-          <option value="missing">Missing</option>
-          <option value="icu">ICU</option>
-        </select>
-      </div>
-      <p class="countline" id="shown"></p>
-      <div class="tablewrap"><table class="data" id="table"></table></div>
+    <div id="stateChips" class="chips"></div>
+    <h2>Next best steps</h2>
+    <div id="leverage" class="bars"></div>
+    <div class="metrics" id="metrics"></div>
+    <h2>Per effort</h2>
+    <div id="effortRank"></div>
+    <h2>What if</h2>
+    <div id="whatif" class="checks"></div>
+    <div id="whatifDiff"></div>
+    <h2>Timeline</h2>
+    <div id="chart" class="chart" role="img" aria-label="Schools over time"></div>
+    <div id="schedule"></div>
+    <div id="milestones"></div>
+    <h2>Pinned</h2>
+    <input id="pinSearch" type="search" placeholder="School" aria-label="Pin a school">
+    <div id="pinHits" class="chips"></div>
+    <div id="pins"></div>
+    <h2>All programs</h2>
+    <div class="filters">
+      <input type="search" id="q" placeholder="Search" aria-label="Search">
+      <select id="fState" aria-label="State"></select>
+      <select id="fDegree" aria-label="Degree"></select>
+      <label class="inline">Tuition<input type="number" id="fTuition" step="5000" min="0" placeholder="Any" aria-label="Maximum tuition"></label>
+      <select id="fShow" aria-label="Show">
+        <option value="all">All</option>
+        <option value="qualify">Qualify</option>
+        <option value="almost">Almost there</option>
+        <option value="nogre">No GRE</option>
+        <option value="noccrn">No CCRN</option>
+      </select>
+      <select id="fSort" aria-label="Sort">
+        <option value="name">Name</option>
+        <option value="state">State</option>
+        <option value="deadline">Deadline</option>
+        <option value="tuition">Tuition</option>
+        <option value="missing">Missing</option>
+        <option value="icu">ICU</option>
+      </select>
     </div>
+    <p class="countline" id="shown"></p>
+    <div class="tablewrap"><table class="data" id="table"></table></div>
   </section>
 </main>
 

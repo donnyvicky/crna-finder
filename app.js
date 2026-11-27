@@ -27,6 +27,19 @@
   plan.when = plan.when || {};
   plan.efforts = plan.efforts || {};
   if (!plan.degree) plan.degree = "All";
+  if (!Object.prototype.hasOwnProperty.call(plan, "assumeIcu")) plan.assumeIcu = 12;
+  var CERT_PLAIN = { CCRN: "ICU exam", ACLS: "Advanced CPR", PALS: "CPR for kids", BLS: "Basic CPR", NRP: "Newborn CPR" };
+  var COURSE_PLAIN = { pharm: "Drug class", patho: "Disease class", gen_chem: "Chemistry class", organic_chem: "Organic chemistry", biochem: "Biochemistry", statistics: "Statistics class", ap: "Anatomy class", micro: "Microbiology", health_assessment: "Assessment class", research: "Research class", physics: "Physics class", math: "Math class" };
+  function plainLabel(it) {
+    var key = it.key || "";
+    if (key.indexOf("cert:") === 0) return CERT_PLAIN[key.slice(5)] || it.label;
+    if (key === "gre") return "Grad school test";
+    if (key === "bsn") return "Nursing degree";
+    if (key.indexOf("course:") === 0) return COURSE_PLAIN[key.slice(7).split("@")[0]] || it.label;
+    if (key.indexOf("icu:") === 0) return key.slice(4) + " mo ICU";
+    if (key.indexOf("shadow") === 0) return "Shadowing";
+    return it.label;
+  }
 
   function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(profile)); localStorage.setItem(FKEY, JSON.stringify(filters)); } catch (e) {} }
@@ -34,11 +47,15 @@
   var YEARS = (function () { var s = '<option value="">Year</option>', y; for (y = 2026; y >= 1998; y--) s += '<option value="' + y + '">' + y + "</option>"; return s; })();
 
   function buildProfileUI() {
-    var cc = $("certChecks"), extra = [["gre", "GRE taken"], ["bsn", "BSN degree"]];
-    cc.innerHTML = L.CERTS.map(function (c) { return '<label><input type="checkbox" data-cert="' + c + '"> ' + c + '</label>'; }).join("") +
-      extra.map(function (e) { return '<label><input type="checkbox" data-flag="' + e[0] + '"> ' + e[1] + '</label>'; }).join("");
+    var cc = $("certChecks");
+    cc.innerHTML = L.CERTS.map(function (c) {
+      return '<label class="chip" title="' + c + '"><input type="checkbox" data-cert="' + c + '"><span>' + CERT_PLAIN[c] + "</span></label>";
+    }).join("") + '<label class="chip" title="GRE"><input type="checkbox" data-flag="gre"><span>Grad school test</span></label><label class="chip" title="BSN"><input type="checkbox" data-flag="bsn"><span>Nursing degree</span></label>';
     $("courseRows").innerHTML = L.COURSES.map(function (c) {
-      return '<tr><td><div class="cname">' + esc(c[1]) + '</div><select class="yearsel" data-year="' + c[0] + '" aria-label="' + esc(c[1]) + ' year">' + YEARS + '</select><button type="button" class="yearfit" id="fit-' + c[0] + '" data-fit="' + c[0] + '" disabled></button></td><td><input type="checkbox" aria-label="' + esc(c[1]) + ' undergraduate" data-course="' + c[0] + '" data-level="ug"></td><td><input type="checkbox" aria-label="' + esc(c[1]) + ' graduate" data-course="' + c[0] + '" data-level="grad"></td></tr>';
+      return '<label class="chip" title="' + esc(c[1]) + '"><input type="checkbox" aria-label="' + esc(c[1]) + ' undergraduate" data-course="' + c[0] + '" data-level="ug"><span>' + esc(COURSE_PLAIN[c[0]] || c[1]) + '</span></label><label class="chip slim" title="Graduate"><input type="checkbox" aria-label="' + esc(c[1]) + ' graduate" data-course="' + c[0] + '" data-level="grad"><span>Grad</span></label>';
+    }).join("");
+    if ($("yearRows")) $("yearRows").innerHTML = L.COURSES.map(function (c) {
+      return '<label class="field">' + esc(COURSE_PLAIN[c[0]] || c[1]) + '<select class="yearsel" data-year="' + c[0] + '" aria-label="' + esc(c[1]) + ' year">' + YEARS + '</select></label><button type="button" class="yearfit" id="fit-' + c[0] + '" data-fit="' + c[0] + '" disabled></button>';
     }).join("");
     syncProfileUI();
     $("profile").addEventListener("input", onProfileChange);
@@ -48,10 +65,13 @@
       profile.bsn = true; profile.certs.BLS = true; syncProfileUI(); save(); render();
     };
     $("reset").onclick = function () { if (confirm("Reset profile?")) { profile = L.emptyProfile(); syncProfileUI(); save(); render(); } };
-    $("toggleProfile").onclick = function () {
-      var b = $("profileBody"), hide = !b.hidden; b.hidden = hide; this.textContent = hide ? "Show" : "Hide"; this.setAttribute("aria-expanded", String(!hide));
-    };
-    $("courseRows").addEventListener("click", function (e) {
+    if ($("icuPicks")) $("icuPicks").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-icu]"); if (!b) return;
+      $("icu").value = b.dataset.icu;
+      $("icu").dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    var fitRoot = $("yearRows") || $("courseRows");
+    fitRoot.addEventListener("click", function (e) {
       var b = e.target.closest("[data-fit]");
       if (!b || !b._fit) return;
       var f = b._fit, names = f.works.concat(f.unlimited);
@@ -71,6 +91,7 @@
     document.querySelectorAll("[data-course]").forEach(function (el) { el.checked = !!profile.courses[el.dataset.course][el.dataset.level]; });
     document.querySelectorAll("[data-year]").forEach(function (el) { var y = profile.courses[el.dataset.year].year; el.value = y == null ? "" : String(y); });
     $("incPending").checked = !!profile.includePending; $("incMilitary").checked = !!profile.includeMilitary;
+    document.querySelectorAll("[data-icu]").forEach(function (b) { b.classList.toggle("on", +b.dataset.icu === +profile.icuMonths); });
   }
   function icuText(m) { return (+m) + " mo"; }
   function onProfileChange(e) {
@@ -115,6 +136,16 @@
       return '<div class="bar"><div class="blabel">' + esc(l.label) + '</div><div class="track"><div class="fill" style="width:' + (100 * l.needed / max).toFixed(1) + '%"></div></div><div class="n">' + l.needed + (l.unlocks ? '<span class="unlock">+' + l.unlocks + "</span>" : "") + "</div></div>";
     }).join("") : '<p class="empty">None</p>';
     $("qCount").textContent = String(ev.qualify.length); $("aCount").textContent = String(ev.almost.length);
+    if ($("haveBar")) {
+      var have = 0, total = 2 + L.CERTS.length + L.COURSES.length + 2;
+      if (+profile.icuMonths >= 12) have++;
+      if (profile.gpa != null) have++;
+      L.CERTS.forEach(function (c) { if (profile.certs[c]) have++; });
+      if (profile.gre) have++;
+      if (profile.bsn) have++;
+      L.COURSES.forEach(function (c) { if (profile.courses[c[0]] && (profile.courses[c[0]].ug || profile.courses[c[0]].grad)) have++; });
+      $("haveBar").style.width = Math.round(100 * have / total) + "%";
+    }
     $("qualify").innerHTML = ev.qualify.length ? '<div class="cards">' + ev.qualify.map(card).join("") + "</div>" : '<p class="empty">None</p>';
     $("almost").innerHTML = ev.almost.length ? '<div class="cards">' + ev.almost.map(card).join("") + "</div>" : '<p class="empty">None</p>';
     renderTable();
@@ -273,9 +304,15 @@
       plan.pins = plan.pins.filter(function (id) { return id !== b.dataset.unpin; });
       savePlan(); renderPlan();
     });
-    document.querySelector(".results").addEventListener("click", function (e) {
-      var b = e.target.closest("#tab-plan [data-id], #courseFit [data-id]");
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest("#combos [data-id], #whatifDiff [data-id], #pins [data-id], #courseFit [data-id]");
       if (b && b.dataset.id) openDetail(b.dataset.id);
+    });
+    if ($("assumeBar")) $("assumeBar").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-assume]"); if (!b) return;
+      var n = +b.dataset.assume;
+      plan.assumeIcu = plan.assumeIcu === n ? null : n;
+      savePlan(); renderPlan();
     });
   }
   function renderPlan() {
@@ -283,8 +320,15 @@
     buildPlan();
     var openKey = null, openEl = $("effortRank").querySelector("details[open]");
     if (openEl) openKey = openEl.dataset.key;
-    var c = constraints(), items = L.itemsFor(DATA, profile, c);
-    var combos = L.bestCombos(DATA, profile, { n: plan.n || 3, constraints: c, efforts: plan.efforts, items: items, limit: 5 });
+    var c = constraints();
+    var assumed = L.withAssumedIcu(profile, plan.assumeIcu);
+    var items = L.itemsFor(DATA, assumed, c);
+    var combos = L.bestCombos(DATA, assumed, { n: plan.n || 3, constraints: c, efforts: plan.efforts, items: items, limit: 3 });
+    document.querySelectorAll("[data-assume]").forEach(function (b) {
+      var on = plan.assumeIcu != null && +b.dataset.assume === +plan.assumeIcu;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
     if (!plan._seeded && combos[0]) {
       var month = 1;
       combos[0].items.forEach(function (it) {
@@ -295,14 +339,31 @@
       plan._seeded = true; savePlan();
     }
     $("stateChips").innerHTML = plan.states.map(function (s) { return '<button type="button" class="quiet" data-unstate="' + esc(s) + '">' + esc(s) + "</button>"; }).join("");
+    var byKey = {}; items.forEach(function (it) { byKey[it.key] = it; });
     $("combos").innerHTML = combos.length ? combos.map(function (combo, i) {
       var schools = combo.ids.map(function (id) { return byId[id]; }).filter(Boolean);
-      return '<article class="card combo"><b>' + combo.schools + '</b><span class="loc">schools</span><div class="miss">' +
-        combo.items.map(function (it) { return '<span class="pill">' + esc(it.label) + "</span>"; }).join("") +
-        '</div><button type="button" class="quiet" data-combo="' + i + '">Schools</button><ul class="combolist" hidden id="combo-' + i + '">' +
-        schools.map(function (p) { return '<li><button type="button" class="namebtn" data-id="' + esc(p.id) + '">' + esc(p.name) + "</button></li>"; }).join("") +
+      var n = combo.items.length;
+      return '<article class="move"><p class="move-kicker">' + (n === 1 ? "Do this" : "Do these " + n + " things") + '</p><p class="move-num">' + combo.schools + '</p><p class="move-kicker">schools</p><ul>' +
+        combo.items.map(function (it) { return "<li>" + esc(plainLabel(it)) + "</li>"; }).join("") +
+        '</ul><button type="button" class="quiet" data-combo="' + i + '">Schools</button><ul class="combolist" hidden id="combo-' + i + '">' +
+        schools.slice(0, 30).map(function (p) { return '<li><button type="button" class="namebtn" data-id="' + esc(p.id) + '">' + esc(p.name) + "</button></li>"; }).join("") +
         "</ul></article>";
     }).join("") : '<p class="empty">None</p>';
+    if ($("path")) {
+      var steps = [{ label: "Now", n: L.qualifyingIds(DATA, profile, c).length }];
+      var base = assumed;
+      if (plan.assumeIcu != null && Number(profile.icuMonths) < Number(plan.assumeIcu)) steps.push({ label: plan.assumeIcu + " mo ICU", n: L.qualifyingIds(DATA, base, c).length });
+      var acc = [];
+      (combos[0] ? combos[0].items : []).forEach(function (slim) {
+        var full = byKey[slim.key];
+        if (!full || full.kind === "icu") return;
+        acc.push(full);
+        steps.push({ label: plainLabel(slim), n: L.qualifyingIds(DATA, L.applyItems(base, acc), c).length });
+      });
+      $("path").innerHTML = steps.map(function (s, i) {
+        return (i ? '<span class="arrow">→</span>' : "") + '<div class="stone"><b>' + s.n + "</b><span>" + esc(s.label) + "</span></div>";
+      }).join("");
+    }
     var rank = L.rankItems(DATA, profile, c, plan.efforts).filter(function (r) { return r.schools > 0; }).slice(0, 10);
     $("effortRank").innerHTML = rank.length ? rank.map(function (r) {
       var e = r.effort, over = plan.efforts[r.key] || {};

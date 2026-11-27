@@ -22,6 +22,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok(await ev("document.querySelectorAll('#courseRows input').length") === 24, "24 course checkboxes (12 courses x undergrad/grad)");
   ok(await ev("document.querySelectorAll('#certChecks input').length") === 7, "cert + GRE + BSN checkboxes rendered");
   ok(await ev("document.querySelectorAll('#leverage .bar').length") > 5, "leverage bars rendered");
+  ok(await ev("document.querySelector('#assumeBar [data-assume=\"12\"]').classList.contains('on')"), "12 month ICU assumption starts on");
+  await ev("document.querySelector('#assumeBar [data-assume=\"18\"]').click()");
+  ok(await ev("document.querySelector('#assumeBar [data-assume=\"18\"]').classList.contains('on') && !document.querySelector('#assumeBar [data-assume=\"12\"]').classList.contains('on')"), "ICU assumption switches to 18");
+  await ev("document.querySelector('#assumeBar [data-assume=\"18\"]').click()");
+  ok(await ev("!document.querySelector('#assumeBar [data-assume=\"18\"]').classList.contains('on')"), "ICU assumption toggles off");
+  await ev("document.querySelector('#assumeBar [data-assume=\"12\"]').click()");
   // check everything
   await ev(`(function(){document.getElementById('icu').value=48;document.getElementById('icu').dispatchEvent(new Event('input',{bubbles:true}));
     ['gpa','sgpa'].forEach(function(i){var e=document.getElementById(i);e.value='4';e.dispatchEvent(new Event('input',{bubbles:true}));});
