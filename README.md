@@ -39,6 +39,8 @@ If a commit does not show up on the site, open the **Actions** tab and confirm t
 | `shadowing.status`, `shadowing.min_hours` | `"Required"`, `24` | Required with no hours means any shadowing |
 | `certs.ACLS.status` (also CCRN, PALS, BLS, NRP) | `"Required"` | Only `"Required"` blocks. `timing` is `"By application"` or `"By program start"` |
 | `prereq_groups` | `[[{"course":"statistics","level":"ug"}], [{"course":"organic_chem","level":"ug"},{"course":"biochem","level":"ug"}]]` | Each inner list is one requirement. Any course in it satisfies it. `level` is `"ug"` or `"grad"`. A graduate course also satisfies `"ug"` |
+| `courses.<key>.recency_years` | `5` or `null` | Hard age limit. `null` if the page does not state one. A preferred limit stays `null` and does not block |
+| `courses.<key>.recency_wording` | `"within 5 yrs of program start"` | Sentence from the program page, or `"not found"` |
 
 Course keys: `pharm`, `patho`, `gen_chem`, `organic_chem`, `biochem`, `statistics`, `ap`, `micro`, `health_assessment`, `research`, `physics`, `math`.
 

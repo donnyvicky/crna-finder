@@ -58,5 +58,104 @@ fr = L.filterRows(D, e, { sort: "tuition" }); var t = fr.map(function (r) { retu
 fr = L.filterRows(D, e, { sort: "deadline", today: "2026-11-27" }); var dd = fr.map(function (r) { return r.p.deadline_date; }).filter(function (x) { return x && x >= "2026-11-27"; }); ok(dd.every(function (x, k) { return !k || dd[k - 1] <= x; }) && fr[0].p.deadline_date >= "2026-11-27", "deadline sort: soonest upcoming first");
 fr = L.filterRows(D, F, { show: "qualify" }); ok(fr.length === ev.qualify.length, "show=qualify matches evaluate");
 fr = L.filterRows(D, e, { show: "nogre" }); ok(fr.every(function (r) { return r.p.gre !== "Required"; }), "GRE-not-required filter");
+
+function fixture(o) {
+  var certs = {};
+  L.CERTS.forEach(function (c) { certs[c] = { status: "Not required" }; });
+  if (o.cert) certs[o.cert] = { status: "Required" };
+  var courses = o.courses || {};
+  return {
+    id: o.id, name: o.name || o.id, state: o.state || "Texas", city: "Austin", degree: o.degree || "DNP",
+    status: o.status || "Accredited (COA list Jul 2026)",
+    icu: { min_months: o.icu == null ? null : o.icu },
+    min_gpa: o.minGpa == null ? null : o.minGpa, min_science_gpa: o.minSgpa == null ? null : o.minSgpa,
+    gre: o.gre || "Not required", bsn: o.bsn || "not found",
+    shadowing: { status: o.shadow ? "Required" : "Not required", min_hours: o.shadow || null },
+    certs: certs, prereq_groups: o.groups || [], courses: courses,
+    fees: { total_tuition: o.tuition == null ? 80000 : o.tuition }
+  };
+}
+var recSchool = fixture({ id: "rec", groups: [[{ course: "statistics", level: "ug" }]], courses: { statistics: { recency_years: 5, recency_wording: "within 5 years", recency: "Within 5 yrs" } } });
+var rp = L.emptyProfile();
+rp.courses.statistics = { ug: true, grad: false, year: 2020 };
+ok(L.missing(recSchool, rp).some(function (m) { return m.key.indexOf("course:") === 0; }), "course from 2020 fails a 5-year limit");
+rp.courses.statistics.year = 2023;
+ok(!L.missing(recSchool, rp).some(function (m) { return m.key.indexOf("course:") === 0; }), "course from 2023 meets a 5-year limit");
+rp.courses.statistics.year = null;
+ok(!L.missing(recSchool, rp).length, "checked course with no year does not fail recency");
+recSchool.courses.statistics.recency_years = null;
+rp.courses.statistics.year = 1999;
+ok(!L.missing(recSchool, rp).length, "unstated recency does not block");
+recSchool.courses.statistics.recency_years = 5;
+var fitOld = L.courseYearFit([recSchool], "statistics", 2020, 2026);
+var fitNew = L.courseYearFit([recSchool], "statistics", 2024, 2026);
+ok(fitOld.expired.length === 1 && fitOld.works.length === 0, "2020 is too old for the 5-year school");
+ok(fitNew.works.length === 1, "2024 still works");
+var org = L.extractRecency("Organic chemistry within 5 yrs of matriculation");
+ok(org.some(function (h) { return h.years === 5 && h.courses.indexOf("organic_chem") >= 0; }), "parser reads organic chemistry within 5 yrs");
+ok(!L.extractRecency("crime and fire statistics for the past three years").some(function (h) { return h.courses.indexOf("statistics") >= 0 && h.years; }), "crime statistics are not a course limit");
+var pref = L.extractRecency("chemistry within 5 yrs highly recommended");
+ok(pref.length && pref[0].years == null && pref[0].soft === 5, "recommended recency is not a hard limit");
+var noneH = L.extractRecency("There is no expiration for previous prerequisite courses", { inherit: true });
+ok(noneH.some(function (h) { return h.none; }), "explicit no expiration is captured");
+
+var comboData = [
+  fixture({ id: "a", cert: "ACLS" }), fixture({ id: "b", cert: "ACLS" }),
+  fixture({ id: "c", cert: "CCRN" }), fixture({ id: "d", gre: "Required" })
+];
+var cp = L.emptyProfile(); cp.icuMonths = 36; cp.gpa = 4; cp.sgpa = 4; cp.bsn = true; cp.shadowHours = 100;
+var cItems = L.itemsFor(comboData, cp, {});
+function bruteMax(data, profile, items, n, constraints) {
+  var best = 0;
+  function rec(start, acc) {
+    if (acc.length && L.compatible(acc)) {
+      var s = L.qualifyingIds(data, L.applyItems(profile, acc), constraints || {}).length;
+      if (s > best) best = s;
+    }
+    if (acc.length === n) return;
+    for (var i = start; i < items.length; i++) { acc.push(items[i]); rec(i + 1, acc); acc.pop(); }
+  }
+  rec(0, []);
+  return best;
+}
+var top1 = L.bestCombos(comboData, cp, { n: 1, exact: true });
+ok(top1[0].schools === 2 && top1[0].items[0].key === "cert:ACLS", "budget 1 picks ACLS, two schools");
+ok(top1[0].schools === bruteMax(comboData, cp, cItems, 1), "budget 1 matches brute force");
+var top2 = L.bestCombos(comboData, cp, { n: 2, exact: true });
+ok(top2[0].schools === bruteMax(comboData, cp, cItems, 2), "budget 2 matches brute force");
+ok(top2[0].schools === 3, "budget 2 opens three schools");
+var noGre = L.bestCombos(comboData, cp, { n: 1, exact: true, constraints: { noGre: true } });
+ok(noGre[0].ids.indexOf("d") < 0, "no GRE drops the GRE school");
+var priced = [fixture({ id: "cheap", cert: "BLS", tuition: 40000 }), fixture({ id: "dear", cert: "BLS", tuition: 150000 })];
+var priceTop = L.bestCombos(priced, cp, { n: 1, exact: true, constraints: { maxTuition: 50000 } });
+ok(priceTop[0].schools === 1 && priceTop[0].ids[0] === "cheap", "max tuition keeps the cheaper school");
+var aclsE = L.defaultEffort({ kind: "cert", cert: "ACLS" });
+var ccrnE = L.defaultEffort({ kind: "cert", cert: "CCRN" });
+var courseE = L.defaultEffort({ kind: "course" });
+var greE = L.defaultEffort({ kind: "gre" });
+ok(aclsE.days <= 2 && aclsE.cost >= 150 && aclsE.cost <= 250, "ACLS default is a short cheap course");
+ok(ccrnE.cost >= 250 && ccrnE.cost <= 365, "CCRN default includes the exam fee");
+ok(courseE.days >= 90 && courseE.cost >= 300 && courseE.cost <= 1500, "college course default is a semester");
+ok(greE.cost === 220 && greE.days >= 30 && greE.days <= 120, "GRE default");
+var ranked = L.rankItems(comboData, cp, {});
+ok(ranked.length && ranked.every(function (r, i) { return !i || ranked[i - 1].perEffort >= r.perEffort; }), "items sort by schools per effort");
+var needs = fixture({ id: "needs", cert: "ACLS" });
+var bare = L.emptyProfile();
+var aclsItem = L.itemsFor([needs], bare, {}).filter(function (it) { return it.key === "cert:ACLS"; })[0];
+var line = L.timeline([needs], bare, { "cert:ACLS": 4 }, [aclsItem], 6, {});
+ok(line[0].icu === 2 && line[0].schools === 0 && line[4].schools === 1 && line[3].schools === 0, "timeline completes ACLS at month 4");
+ok(line[10 - 10].label === "Nov 2026" && line[4].label.indexOf("2027") > 0, "timeline starts Nov 2026");
+var icuOnly = fixture({ id: "icu12", icu: 12 });
+var icuLine = L.timeline([icuOnly], bare, {}, [], 12, {});
+ok(icuLine[0].schools === 0 && icuLine[10].icu === 12 && icuLine[10].schools === 1, "ICU 12 arrives 10 months after a 2-month start");
+var diff = L.whatIf([needs], bare, ["cert:ACLS"], {}, [aclsItem]);
+ok(diff.added.length === 1 && diff.added[0].id === "needs" && diff.blocked.length === 0, "what-if shows the school ACLS adds");
+var pins = L.pinnedChecklist([needs], bare, ["needs"]);
+ok(pins[0].miss.some(function (m) { return m.key === "cert:ACLS"; }), "pinned school lists ACLS");
+var realP = L.emptyProfile(); realP.gpa = 3.2; realP.sgpa = 3.2; realP.bsn = true; realP.certs.BLS = true;
+var realC = { noGre: true };
+var realItems = L.itemsFor(D, realP, realC);
+var realTop = L.bestCombos(D, realP, { n: 2, exact: true, constraints: realC, items: realItems });
+ok(realTop[0].schools === bruteMax(D, realP, realItems, 2, realC), "real programs, budget 2 matches brute force (" + realItems.length + " items)");
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

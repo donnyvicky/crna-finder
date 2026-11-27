@@ -13,6 +13,7 @@
     <a class="wordmark" href="./">CRNA Finder</a>
     <nav class="tabs" role="tablist" aria-label="Views">
       <button role="tab" data-tab="overview" class="active" aria-selected="true">Overview</button>
+      <button role="tab" data-tab="plan" aria-selected="false">Plan</button>
       <button role="tab" data-tab="all" aria-selected="false">All programs</button>
     </nav>
     <p class="meta" id="meta"></p>
@@ -42,6 +43,7 @@
         <thead><tr><th>Course</th><th>UG</th><th>Grad</th></tr></thead>
         <tbody id="courseRows"></tbody>
       </table>
+      <div id="courseFit" class="coursefit"></div>
       <h3>Include</h3>
       <div class="checks">
         <label><input type="checkbox" id="incPending"> Pending</label>
@@ -63,6 +65,32 @@
       <div id="qualify"></div>
       <h2>Almost there <span class="count" id="aCount"></span></h2>
       <div id="almost"></div>
+    </div>
+
+    <div id="tab-plan" class="tab" hidden>
+      <div class="filters" id="planBar">
+        <label class="inline">Budget<input type="number" id="planN" min="1" max="6" step="1" aria-label="Budget"></label>
+        <label class="inline">Tuition<input type="number" id="planTuition" min="0" step="5000" placeholder="Any" aria-label="Maximum tuition"></label>
+        <select id="planDegree" aria-label="Degree"></select>
+        <select id="planAddState" aria-label="Add state"><option value="">State</option></select>
+        <label class="inline"><input type="checkbox" id="planNoGre"> No GRE</label>
+      </div>
+      <div id="stateChips" class="chips"></div>
+      <h2>Best combos</h2>
+      <div id="combos" class="combos"></div>
+      <h2>Per effort</h2>
+      <div id="effortRank"></div>
+      <h2>What if</h2>
+      <div id="whatif" class="checks"></div>
+      <div id="whatifDiff"></div>
+      <h2>Timeline</h2>
+      <div id="chart" class="chart" role="img" aria-label="Schools over time"></div>
+      <div id="schedule"></div>
+      <div id="milestones"></div>
+      <h2>Pinned</h2>
+      <input id="pinSearch" type="search" placeholder="School" aria-label="Pin a school">
+      <div id="pinHits" class="chips"></div>
+      <div id="pins"></div>
     </div>
 
     <div id="tab-all" class="tab" hidden>

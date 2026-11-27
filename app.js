@@ -9,22 +9,36 @@
   function nf(v) { return v == null || v === "" || v === NF ? '<span class="nf">not found</span>' : esc(v); }
   function url(u) { return !u || u === NF ? "" : (/^https?:/.test(u) ? u : "https://" + u); }
 
+  var PKEY = "crnaFinder.plan.v1";
   var profile = load(KEY) || L.emptyProfile();
   var base = L.emptyProfile();
   Object.keys(base).forEach(function (k) { if (profile[k] === undefined) profile[k] = base[k]; });
-  L.COURSES.forEach(function (c) { if (!profile.courses[c[0]]) profile.courses[c[0]] = { ug: false, grad: false }; });
+  L.COURSES.forEach(function (c) {
+    if (!profile.courses[c[0]]) profile.courses[c[0]] = { ug: false, grad: false, year: null };
+    if (profile.courses[c[0]].year === undefined) profile.courses[c[0]].year = null;
+  });
   L.CERTS.forEach(function (c) { if (profile.certs[c] === undefined) profile.certs[c] = false; });
   var filters = load(FKEY) || { q: "", state: "All", degree: "All", maxTuition: "", show: "all", sort: "name", dir: "asc" };
+  var plan = load(PKEY) || {};
+  if (plan.n == null) plan.n = 3;
+  plan.states = plan.states || [];
+  plan.pins = plan.pins || [];
+  plan.whatif = plan.whatif || [];
+  plan.when = plan.when || {};
+  plan.efforts = plan.efforts || {};
+  if (!plan.degree) plan.degree = "All";
 
   function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(profile)); localStorage.setItem(FKEY, JSON.stringify(filters)); } catch (e) {} }
+  function savePlan() { try { localStorage.setItem(PKEY, JSON.stringify(plan)); } catch (e) {} }
+  var YEARS = (function () { var s = '<option value="">Year</option>', y; for (y = 2026; y >= 1998; y--) s += '<option value="' + y + '">' + y + "</option>"; return s; })();
 
   function buildProfileUI() {
     var cc = $("certChecks"), extra = [["gre", "GRE taken"], ["bsn", "BSN degree"]];
     cc.innerHTML = L.CERTS.map(function (c) { return '<label><input type="checkbox" data-cert="' + c + '"> ' + c + '</label>'; }).join("") +
       extra.map(function (e) { return '<label><input type="checkbox" data-flag="' + e[0] + '"> ' + e[1] + '</label>'; }).join("");
     $("courseRows").innerHTML = L.COURSES.map(function (c) {
-      return '<tr><td>' + esc(c[1]) + '</td><td><input type="checkbox" aria-label="' + esc(c[1]) + ' undergraduate" data-course="' + c[0] + '" data-level="ug"></td><td><input type="checkbox" aria-label="' + esc(c[1]) + ' graduate" data-course="' + c[0] + '" data-level="grad"></td></tr>';
+      return '<tr><td><div class="cname">' + esc(c[1]) + '</div><select class="yearsel" data-year="' + c[0] + '" aria-label="' + esc(c[1]) + ' year">' + YEARS + '</select><button type="button" class="yearfit" id="fit-' + c[0] + '" data-fit="' + c[0] + '" disabled></button></td><td><input type="checkbox" aria-label="' + esc(c[1]) + ' undergraduate" data-course="' + c[0] + '" data-level="ug"></td><td><input type="checkbox" aria-label="' + esc(c[1]) + ' graduate" data-course="' + c[0] + '" data-level="grad"></td></tr>';
     }).join("");
     syncProfileUI();
     $("profile").addEventListener("input", onProfileChange);
@@ -37,6 +51,16 @@
     $("toggleProfile").onclick = function () {
       var b = $("profileBody"), hide = !b.hidden; b.hidden = hide; this.textContent = hide ? "Show" : "Hide"; this.setAttribute("aria-expanded", String(!hide));
     };
+    $("courseRows").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-fit]");
+      if (!b || !b._fit) return;
+      var f = b._fit, names = f.works.concat(f.unlimited);
+      $("courseFit").innerHTML = names.length ? names.slice(0, 30).map(function (s) { return '<button type="button" class="namebtn" data-id="' + esc(s.id) + '">' + esc(s.name) + "</button>"; }).join("") : "";
+    });
+    $("courseFit").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-id]");
+      if (b) openDetail(b.dataset.id);
+    });
   }
   function syncProfileUI() {
     $("icu").value = profile.icuMonths; $("icuVal").textContent = icuText(profile.icuMonths);
@@ -45,6 +69,7 @@
     document.querySelectorAll("[data-cert]").forEach(function (el) { el.checked = !!profile.certs[el.dataset.cert]; });
     document.querySelectorAll("[data-flag]").forEach(function (el) { el.checked = !!profile[el.dataset.flag]; });
     document.querySelectorAll("[data-course]").forEach(function (el) { el.checked = !!profile.courses[el.dataset.course][el.dataset.level]; });
+    document.querySelectorAll("[data-year]").forEach(function (el) { var y = profile.courses[el.dataset.year].year; el.value = y == null ? "" : String(y); });
     $("incPending").checked = !!profile.includePending; $("incMilitary").checked = !!profile.includeMilitary;
   }
   function icuText(m) { return (+m) + " mo"; }
@@ -55,6 +80,15 @@
     else if (t.id === "shadow") { profile.shadowHours = parseFloat(t.value) || 0; }
     else if (t.dataset.cert) profile.certs[t.dataset.cert] = t.checked;
     else if (t.dataset.flag) profile[t.dataset.flag] = t.checked;
+    else if (t.dataset.year) {
+      var slot = profile.courses[t.dataset.year];
+      slot.year = t.value === "" ? null : +t.value;
+      if (slot.year != null && !slot.ug && !slot.grad) {
+        slot.ug = true;
+        var box = document.querySelector('[data-course="' + t.dataset.year + '"][data-level="ug"]');
+        if (box) box.checked = true;
+      }
+    }
     else if (t.dataset.course) profile.courses[t.dataset.course][t.dataset.level] = t.checked;
     else if (t.id === "incPending") profile.includePending = t.checked;
     else if (t.id === "incMilitary") profile.includeMilitary = t.checked;
@@ -84,6 +118,20 @@
     $("qualify").innerHTML = ev.qualify.length ? '<div class="cards">' + ev.qualify.map(card).join("") + "</div>" : '<p class="empty">None</p>';
     $("almost").innerHTML = ev.almost.length ? '<div class="cards">' + ev.almost.map(card).join("") + "</div>" : '<p class="empty">None</p>';
     renderTable();
+    updateFits();
+    schedulePlan();
+  }
+  function updateFits() {
+    L.COURSES.forEach(function (c) {
+      var el = $("fit-" + c[0]); if (!el) return;
+      var y = profile.courses[c[0]] && profile.courses[c[0]].year;
+      if (y == null || y === "") { el.textContent = ""; el.disabled = true; el._fit = null; return; }
+      var f = L.courseYearFit(DATA, c[0], y, profile.asOfYear || L.AS_OF_YEAR);
+      el._fit = f;
+      el.disabled = false;
+      el.textContent = String(f.works.length + f.unlimited.length);
+      el.title = "Works " + f.works.length + " · No limit " + f.unlimited.length + " · Too old " + f.expired.length;
+    });
   }
 
   var COLS = [["name", "Program"], ["state", "State"], [null, "Degree"], ["icu", "ICU"], [null, "CCRN"], [null, "GRE"], [null, "GPA"], ["tuition", "Tuition"], [null, "In / out"], [null, "Fee"], ["deadline", "Deadline"], ["missing", "Missing"], [null, "Link"]];
@@ -150,6 +198,159 @@
     if (location.hash !== "#school/" + id) history.replaceState(null, "", "#school/" + id);
   }
 
+  var planTimer = null, planReady = false, byId = {};
+  function constraints() {
+    return { noGre: !!plan.noGre, maxTuition: plan.maxTuition, degree: plan.degree || "All", states: plan.states || [] };
+  }
+  function schedulePlan() { clearTimeout(planTimer); planTimer = setTimeout(renderPlan, 30); }
+  function buildPlan() {
+    if (planReady || !$("planN")) return;
+    planReady = true;
+    var degs = ["All"].concat(Array.from(new Set(DATA.map(function (p) { return p.degree; }).filter(function (d) { return d && d !== NF; }))).sort());
+    $("planDegree").innerHTML = degs.map(function (s) { return '<option value="' + esc(s) + '">' + (s === "All" ? "All degrees" : esc(s)) + "</option>"; }).join("");
+    var states = Array.from(new Set(DATA.map(function (p) { return p.state; }))).sort();
+    $("planAddState").innerHTML = '<option value="">State</option>' + states.map(function (s) { return '<option value="' + esc(s) + '">' + esc(s) + "</option>"; }).join("");
+    $("planN").value = plan.n;
+    $("planTuition").value = plan.maxTuition || "";
+    $("planDegree").value = plan.degree || "All";
+    $("planNoGre").checked = !!plan.noGre;
+    function pull() {
+      plan.n = Math.max(1, Math.min(6, parseInt($("planN").value, 10) || 1));
+      plan.maxTuition = $("planTuition").value;
+      plan.degree = $("planDegree").value || "All";
+      plan.noGre = $("planNoGre").checked;
+      savePlan(); renderPlan();
+    }
+    ["planN", "planTuition", "planDegree", "planNoGre"].forEach(function (id) {
+      $(id).addEventListener("input", pull); $(id).addEventListener("change", pull);
+    });
+    $("planAddState").addEventListener("change", function () {
+      if (this.value && plan.states.indexOf(this.value) < 0) plan.states.push(this.value);
+      this.value = ""; savePlan(); renderPlan();
+    });
+    $("stateChips").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-unstate]"); if (!b) return;
+      plan.states = plan.states.filter(function (s) { return s !== b.dataset.unstate; });
+      savePlan(); renderPlan();
+    });
+    $("combos").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-combo]"); if (!b) return;
+      var list = $("combo-" + b.dataset.combo); if (list) list.hidden = !list.hidden;
+    });
+    $("whatif").addEventListener("change", function (e) {
+      var t = e.target; if (!t.dataset.what) return;
+      var i = plan.whatif.indexOf(t.dataset.what);
+      if (t.checked && i < 0) plan.whatif.push(t.dataset.what);
+      if (!t.checked && i >= 0) plan.whatif.splice(i, 1);
+      savePlan(); renderPlan();
+    });
+    $("schedule").addEventListener("input", function (e) {
+      var t = e.target; if (!t.dataset.when) return;
+      plan.when[t.dataset.when] = t.value === "" ? null : +t.value;
+      savePlan(); renderPlan();
+    });
+    $("effortRank").addEventListener("input", function (e) {
+      var t = e.target; if (!t.dataset.ekey) return;
+      var slot = plan.efforts[t.dataset.ekey] || (plan.efforts[t.dataset.ekey] = {});
+      slot[t.dataset.efield] = t.value === "" ? null : +t.value;
+      savePlan(); renderPlan();
+    });
+    $("pinSearch").addEventListener("input", function () {
+      var q = this.value.trim().toLowerCase();
+      if (q.length < 2) { $("pinHits").innerHTML = ""; return; }
+      $("pinHits").innerHTML = DATA.filter(function (p) { return p.name.toLowerCase().indexOf(q) >= 0 && plan.pins.indexOf(p.id) < 0; }).slice(0, 6).map(function (p) {
+        return '<button type="button" class="quiet" data-pin="' + esc(p.id) + '">' + esc(p.name) + "</button>";
+      }).join("");
+    });
+    $("pinHits").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-pin]"); if (!b) return;
+      if (plan.pins.indexOf(b.dataset.pin) < 0) plan.pins.push(b.dataset.pin);
+      $("pinSearch").value = ""; $("pinHits").innerHTML = "";
+      savePlan(); renderPlan();
+    });
+    $("pins").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-unpin]"); if (!b) return;
+      plan.pins = plan.pins.filter(function (id) { return id !== b.dataset.unpin; });
+      savePlan(); renderPlan();
+    });
+    document.querySelector(".results").addEventListener("click", function (e) {
+      var b = e.target.closest("#tab-plan [data-id], #courseFit [data-id]");
+      if (b && b.dataset.id) openDetail(b.dataset.id);
+    });
+  }
+  function renderPlan() {
+    if (!$("combos") || !DATA.length) return;
+    buildPlan();
+    var openKey = null, openEl = $("effortRank").querySelector("details[open]");
+    if (openEl) openKey = openEl.dataset.key;
+    var c = constraints(), items = L.itemsFor(DATA, profile, c);
+    var combos = L.bestCombos(DATA, profile, { n: plan.n || 3, constraints: c, efforts: plan.efforts, items: items, limit: 5 });
+    if (!plan._seeded && combos[0]) {
+      var month = 1;
+      combos[0].items.forEach(function (it) {
+        if (it.kind === "icu") return;
+        if (plan.when[it.key] == null) plan.when[it.key] = month;
+        month = Math.min(36, month + 2);
+      });
+      plan._seeded = true; savePlan();
+    }
+    $("stateChips").innerHTML = plan.states.map(function (s) { return '<button type="button" class="quiet" data-unstate="' + esc(s) + '">' + esc(s) + "</button>"; }).join("");
+    $("combos").innerHTML = combos.length ? combos.map(function (combo, i) {
+      var schools = combo.ids.map(function (id) { return byId[id]; }).filter(Boolean);
+      return '<article class="card combo"><b>' + combo.schools + '</b><span class="loc">schools</span><div class="miss">' +
+        combo.items.map(function (it) { return '<span class="pill">' + esc(it.label) + "</span>"; }).join("") +
+        '</div><button type="button" class="quiet" data-combo="' + i + '">Schools</button><ul class="combolist" hidden id="combo-' + i + '">' +
+        schools.map(function (p) { return '<li><button type="button" class="namebtn" data-id="' + esc(p.id) + '">' + esc(p.name) + "</button></li>"; }).join("") +
+        "</ul></article>";
+    }).join("") : '<p class="empty">None</p>';
+    var rank = L.rankItems(DATA, profile, c, plan.efforts).filter(function (r) { return r.schools > 0; }).slice(0, 10);
+    $("effortRank").innerHTML = rank.length ? rank.map(function (r) {
+      var e = r.effort, over = plan.efforts[r.key] || {};
+      var tip = "Estimate · " + e.days + " days · $" + Math.round(e.cost) + (r.key === "cert:CCRN" ? " · 1,750 hours" : "") + " · " + (Math.round(r.perEffort * 100) / 100) + " per effort";
+      return '<details class="effort" data-key="' + esc(r.key) + '"><summary title="' + esc(tip) + '"><span>' + esc(r.label) + '</span><span class="loc">' + r.schools + '</span></summary><div class="row3">' +
+        [["days", "Days", e.days], ["cost", "Cost", e.cost], ["difficulty", "Difficulty", e.difficulty]].map(function (f) {
+          return '<label class="field">' + f[1] + '<input type="number" min="0" step="1" data-ekey="' + esc(r.key) + '" data-efield="' + f[0] + '" value="' + (over[f[0]] != null && over[f[0]] !== "" ? over[f[0]] : f[2]) + '"></label>';
+        }).join("") + "</div></details>";
+    }).join("") : '<p class="empty">None</p>';
+    if (openKey) { var again = $("effortRank").querySelector('details[data-key="' + openKey + '"]'); if (again) again.open = true; }
+    $("whatif").innerHTML = items.slice(0, 18).map(function (it) {
+      return '<label><input type="checkbox" data-what="' + esc(it.key) + '"' + (plan.whatif.indexOf(it.key) >= 0 ? " checked" : "") + "> " + esc(it.label) + "</label>";
+    }).join("");
+    if (plan.whatif.length) {
+      var diff = L.whatIf(DATA, profile, plan.whatif, c, items);
+      $("whatifDiff").innerHTML = '<p class="countline">+' + diff.added.length + "</p>" +
+        diff.added.slice(0, 16).map(function (s) { return '<button type="button" class="namebtn" data-id="' + esc(s.id) + '">' + esc(s.name) + "</button>"; }).join(" ") +
+        '<p class="countline">Blocked ' + diff.blocked.length + "</p>" +
+        diff.blocked.slice(0, 8).map(function (s) { return '<div class="blockline"><button type="button" class="namebtn" data-id="' + esc(s.id) + '">' + esc(s.name) + "</button> " + s.miss.map(function (m) { return esc(m.label); }).join(", ") + "</div>"; }).join("");
+    } else $("whatifDiff").innerHTML = "";
+    var schedItems = items.filter(function (it) { return it.kind !== "icu" && (plan.when[it.key] != null || (combos[0] && combos[0].items.some(function (x) { return x.key === it.key; }))); }).slice(0, 12);
+    var dragging = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.when;
+    if (!dragging) {
+      $("schedule").innerHTML = schedItems.map(function (it) {
+        var v = plan.when[it.key];
+        var label = v == null || v === "" ? "—" : L.monthLabel(+v);
+        return '<div class="sched"><span>' + esc(it.label) + '</span><input type="range" min="0" max="36" step="1" data-when="' + esc(it.key) + '" value="' + (v == null || v === "" ? 0 : v) + '" aria-label="' + esc(it.label) + ' month"><span class="loc">' + label + "</span></div>";
+      }).join("");
+    } else {
+      var lab = document.activeElement.parentNode && document.activeElement.parentNode.querySelector(".loc");
+      if (lab) lab.textContent = L.monthLabel(+document.activeElement.value);
+    }
+    var rows = L.timeline(DATA, profile, plan.when, items, 36, c);
+    var max = 1; rows.forEach(function (r) { if (r.schools > max) max = r.schools; });
+    $("chart").innerHTML = rows.map(function (r) { return '<i style="height:' + Math.max(4, Math.round(100 * r.schools / max)) + '%" title="' + esc(r.label + " · " + r.icu + " mo · " + r.schools) + '"></i>'; }).join("");
+    $("milestones").innerHTML = rows.filter(function (r, i) {
+      var prev = i ? rows[i - 1].done.length : 0;
+      return r.month === 0 || r.done.length > prev || [6, 12, 18, 24].indexOf(r.icu) >= 0;
+    }).map(function (r) {
+      return '<div class="blockline">' + esc(r.label) + " · " + r.icu + " mo · " + r.schools + (r.done.length ? " · " + esc(r.done.join(", ")) : "") + "</div>";
+    }).join("");
+    var checks = L.pinnedChecklist(DATA, profile, plan.pins);
+    $("pins").innerHTML = checks.map(function (s) {
+      return '<article class="card"><div class="panel-head"><h4>' + esc(s.name) + '</h4><button type="button" class="link" data-unpin="' + esc(s.id) + '">Remove</button></div>' +
+        (s.miss.length ? '<div class="miss">' + s.miss.map(function (m) { return '<span class="pill bad">' + esc(m.label) + "</span>"; }).join("") + "</div>" : '<span class="pill ok">Ready</span>') + "</article>";
+    }).join("");
+  }
+
   document.querySelectorAll(".tabs button").forEach(function (b) {
     b.onclick = function () {
       document.querySelectorAll(".tabs button").forEach(function (x) {
@@ -168,8 +369,9 @@
 
   fetch("data.json").then(function (r) { return r.json(); }).then(function (d) {
     DATA = d;
+    byId = {}; DATA.forEach(function (p) { byId[p.id] = p; });
     $("meta").textContent = d.length + " programs";
-    buildProfileUI(); buildFilters(); render();
+    buildProfileUI(); buildFilters(); buildPlan(); render();
     var m = location.hash.match(/^#school\/(.+)$/); if (m) openDetail(decodeURIComponent(m[1]));
     window.addEventListener("hashchange", function () { var h = location.hash.match(/^#school\/(.+)$/); if (h) openDetail(decodeURIComponent(h[1])); });
     window.__ready = true;
